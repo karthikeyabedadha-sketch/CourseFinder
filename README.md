@@ -1,270 +1,192 @@
-# CourseFinder 🎓
-### Discover. Compare. Learn.
+# CourseFinder
 
-CourseFinder is a web-based course discovery platform designed to help learners find high-quality online courses across different fields of study.
+CourseFinder is a course discovery web application built as a CS50x final project. It helps learners explore, filter, and compare external online courses in one place. CourseFinder links to providers; it does not host lessons or issue certificates.
 
-The platform provides a curated collection of educational courses, allowing users to explore learning opportunities, compare course information, discover lesser-known resources, and make more informed decisions about their education.
+## CourseFinder - Project Demonstration
 
-Unlike traditional learning management systems, CourseFinder does not host lessons or provide its own certifications. Instead, it serves as a centralized discovery platform connecting learners with external educational resources.
+[![Watch the CourseFinder project demonstration](https://img.youtube.com/vi/rBjtqtashD0/hqdefault.jpg)](https://youtu.be/rBjtqtashD0)
 
----
+[Watch the demonstration on YouTube](https://youtu.be/rBjtqtashD0)
 
-## 1. Motivation
+## Project Overview
 
-The internet offers thousands of online courses, but discovering the right one can be overwhelming.
+Online learning options are spread across many provider websites, making it difficult to compare topics, level, language, format, pricing, and other details. CourseFinder provides a searchable catalogue with course information and editorial context, helping learners narrow down options before visiting the original provider.
 
-Educational resources are scattered across different websites, and learners often struggle to identify courses that match their interests, experience levels, budgets, and learning goals.
+The catalogue is moderated: new and imported course records move through review states, and only published courses appear in public discovery pages and the public API. Course details link to the provider's official page so learners can verify current information there.
 
-I developed CourseFinder to address this problem by creating a centralized platform where learners can discover both popular and lesser-known educational opportunities.
+## Key Features
 
-My goal was to make finding relevant learning resources simpler, more organized, and more accessible.
+- Browse published courses by category and provider, with course detail pages and links to the official course site.
+- Search and filter by keyword, category, provider, free or paid pricing, difficulty, language, minimum user rating, featured status, and underrated status.
+- Sort course results and navigate paginated listings.
+- View course metadata, skills, learning outcomes, verified information indicators, approved editorial notes, and approved user reviews.
+- Register and sign in, manage a profile and password, save courses to a personal library, and submit course suggestions for review.
+- Write, edit, and delete a course review; report a course or review for moderation.
+- Use the Owner Studio to manage courses and their draft, pending review, approved, published, and archived states; manage categories, providers, users, reviews, reports, suggestions, and contact messages; and view moderation activity.
+- Import courses from CSV with validation and a preview before creating draft records; export course data to CSV.
+- Generate editable, rule-based course content suggestions in Owner Studio. This assistant runs within the application, uses no external AI service, and does not approve or publish content.
+- Query read-only catalogue data through a versioned JSON API, including a health endpoint at `/api/v1/health`.
 
----
+## Technology Stack
 
-## 2. Features
+| Area | Technologies |
+| --- | --- |
+| Application | Python 3.12, Flask 3 |
+| Forms and security | Flask-WTF, WTForms, Werkzeug, Flask-Limiter |
+| Configuration | python-dotenv |
+| Data storage | SQLite local store or Supabase (PostgreSQL, Supabase Auth, and PostgREST client) |
+| User interface | Jinja templates, HTML, CSS, and JavaScript |
+| Production serving | Gunicorn; Docker image based on `python:3.12-slim` |
+| Automated tests | pytest |
 
-### Course Discovery
-- Browse a curated collection of online courses.
-- Explore courses across multiple subject categories.
-- Discover both free and paid educational resources.
-- Find lesser-known courses alongside established learning platforms.
+Dependencies and pinned versions are listed in [`requirements.txt`](requirements.txt).
 
-### Search and Filtering
-- Search for courses based on relevant keywords.
-- Filter courses according to available categories and other course attributes.
-- Sort and explore available learning opportunities.
+## Application Architecture
 
-### Course Information
-- View individual course details.
-- Explore course descriptions and relevant information.
-- Access external course providers through their original links.
-- Compare different learning opportunities before making a decision.
+The Flask application factory in `app/__init__.py` loads configuration, initializes CSRF protection and rate limiting, creates the selected data store, and registers route blueprints. `wsgi.py` exposes the application as `wsgi:app` for Gunicorn and supports local development startup.
 
-### User Accounts
-- User registration and authentication.
-- Secure login and logout functionality.
-- User account management.
-- Password recovery functionality.
+Route blueprints divide the web application into public catalogue pages, authentication, signed-in account features, the Owner Studio, and the JSON API. Jinja templates render pages; static CSS and JavaScript provide the client-side presentation and interactions. Forms are defined in `app/forms.py`.
 
-### Reviews and Feedback
-- Allow users to share feedback about courses.
-- Provide learners with additional information when evaluating educational resources.
+The store factory in `app/store/factory.py` selects either `LocalStore` (SQLite) or `SupabaseStore` based on `DATA_BACKEND`. Both stores implement the data operations used by the routes, keeping application workflows separate from backend-specific persistence. The rule-based content assistant is implemented in `app/ai_assistant.py` and does not call a hosted model.
 
-### Owner Studio
-CourseFinder includes a dedicated management interface called Owner Studio.
+## Database Design
 
-It allows authorized administrators to manage the platform's course collection, including adding, editing, reviewing, and publishing course information.
+For local development, the application can use SQLite at `instance/coursefinder.db`. For a hosted database, it can use Supabase. Before selecting the Supabase backend, apply [`supabase/schema.sql`](supabase/schema.sql) in the Supabase SQL editor.
 
-The course management workflow supports different publication states, including draft, pending review, approved, and published.
+The schema includes:
 
-Only published courses are intended to appear in the public course discovery experience.
+- `courses`, `categories`, and `providers` for the public catalogue and editorial workflow.
+- `profiles` linked to Supabase Auth users, plus `saved_courses` for a learner's library.
+- `reviews` with pending, approved, and rejected moderation states.
+- `course_submissions`, `reports`, and `contact_messages` for user feedback and moderation queues.
+- `course_admin_notes`, `moderation_actions`, `import_batches`, and `owner_sessions` for administration and audit workflows.
 
----
+Row Level Security is enabled in the supplied schema. Public read policies expose active categories, providers, published courses, and approved reviews. The Flask server uses the configured Supabase keys for its data operations; keep the service-role key server-side and never commit it. Database triggers enforce that new courses start as drafts and that a course must be approved before publication. The store factory requires `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` when `DATA_BACKEND=supabase`.
 
-## 3. Course Categories
+## Project Structure
 
-CourseFinder is designed to cover a variety of educational fields, including:
+```text
+CourseFinder/
+|-- app/
+|   |-- blueprints/          # Public, auth, account, admin, and API routes
+|   |-- static/              # CSS, JavaScript, and upload location
+|   |-- store/               # SQLite and Supabase persistence implementations
+|   |-- templates/           # Jinja pages and shared partials
+|   |-- __init__.py          # Flask application factory and extensions
+|   |-- ai_assistant.py      # In-app rule-based content suggestions
+|   |-- config.py            # Environment-backed application settings
+|   `-- forms.py             # WTForms definitions
+|-- scripts/                 # Owner provisioning, admin promotion, and migration tools
+|-- supabase/schema.sql      # Supabase tables, policies, and workflow trigger
+|-- tests/                   # pytest suite
+|-- .env.example             # Configuration template (no live credentials)
+|-- Dockerfile               # Production container configuration
+|-- PROGRESS.md              # Development and verification notes
+|-- requirements.txt         # Python dependencies
+`-- wsgi.py                  # Flask/Gunicorn entry point
+```
 
-- Computer Science
-- Artificial Intelligence and Machine Learning
-- Programming
-- Data Science
-- Finance and Investing
-- Business and Entrepreneurship
-- Marketing
-- Design
-- Mathematics
-- Professional Skills
-
-The platform is designed to accommodate additional categories as its collection grows.
-
----
-
-## 4. Technologies Used
-
-| Technology | Purpose |
-|---|---|
-| Python | Core application logic |
-| Flask | Backend web framework |
-| HTML | Page structure |
-| CSS | Styling and layout |
-| JavaScript | Frontend interactions |
-| Supabase | Database and backend data storage |
-| Gunicorn | Production application server |
-| Git and GitHub | Version control and source code management |
-| Pytest | Automated testing |
-
----
-
-## 5. Application Architecture
-
-CourseFinder follows a Flask-based application architecture.
-
-The application separates its main responsibilities into different components:
-
-- **Blueprints:** Handle different application routes and functionality.
-- **Templates:** Render the user interface using HTML.
-- **Forms:** Manage and validate user input.
-- **Store layer:** Handles application data operations.
-- **Static assets:** Contain frontend CSS, JavaScript, and other resources.
-- **Supabase:** Stores application data and supports backend operations.
-
-The application uses a data-store abstraction to separate data operations from the main application logic.
-
-Supabase is used as the primary database backend.
-
----
-
-## 6. Installation and Setup
-
-Follow these steps to run CourseFinder locally.
+## Installation and Setup
 
 ### Prerequisites
 
-- Python 3.11 or later.
-- Git.
-- A Supabase project with the required database schema.
+- Windows with Python 3.12 available as `python` (or `py`) and Git installed.
+- Git Bash, used below for shell commands.
+- For Supabase mode, a Supabase project with the schema applied. Alternatively, use the local SQLite backend.
 
-### Step 1: Clone the repository
+### Clone and install
+
+Run these commands in Git Bash from the directory where you want the project:
 
 ```bash
 git clone https://github.com/karthikeyabedadha-sketch/CourseFinder.git
 cd CourseFinder
-```
-
-### Step 2: Create a virtual environment
-
-```bash
 python -m venv .venv
-```
-
-Activate it on Windows Git Bash:
-
-```bash
 source .venv/Scripts/activate
-```
-
-### Step 3: Install dependencies
-
-```bash
+python -m pip install --upgrade pip
 pip install -r requirements.txt
-```
-
-### Step 4: Configure environment variables
-
-Create a `.env` file using the provided `.env.example` as a reference.
-
-```bash
 cp .env.example .env
 ```
 
-Configure the required environment variables using your own Supabase project credentials and application settings.
+Open `.env` in an editor and set strong, private values for the secrets described below. `.env` is ignored by Git. Never paste live credentials into source files or commit them.
 
-**Important:** Never publish your `.env` file, database credentials, or private API keys to GitHub.
+### Choose a database backend
 
-### Step 5: Start the application
+**Supabase:** Keep `DATA_BACKEND=supabase` and fill in the three Supabase settings in `.env`. Apply `supabase/schema.sql` to the Supabase project first. The application fails to start in Supabase mode if any required Supabase setting is missing.
+
+**Local SQLite:** Set `DATA_BACKEND=local` in `.env`. SQLite is stored at `instance/coursefinder.db` by default. Set `SEED_SAMPLE_COURSES=true` if you want the included sample records loaded as drafts for Owner Studio review; they are not automatically published.
+
+## Environment Variables
+
+Use `.env.example` as the configuration reference. Its values are placeholders, not usable credentials.
+
+| Variable | Purpose |
+| --- | --- |
+| `FLASK_ENV` | Selects development or production behavior. Production enables secure session cookies and requires a strong `SECRET_KEY`. |
+| `SECRET_KEY` | Flask session signing key; use a private random value of at least 32 characters in production. |
+| `OWNER_ACCESS_SECRET` | Secret used to unlock Owner Studio; use a separate private value of at least 16 characters. |
+| `ADMIN_SETUP_TOKEN` | Separate token used by the admin promotion utility. |
+| `DATA_BACKEND` | `local` for SQLite or `supabase` for Supabase. |
+| `DATABASE_PATH` | SQLite database path when using the local backend; defaults to `instance/coursefinder.db`. |
+| `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | Supabase project settings required by the Supabase backend. The service-role key must remain private and server-side. |
+| `SEED_SAMPLE_COURSES` | When enabled for local storage, loads sample records as drafts. Defaults to false in configuration. |
+| `PUBLIC_BASE_URL` | Canonical public application URL used for links and auth flows. |
+| `TRUSTED_PROXY_COUNT` | Number of trusted reverse proxies in front of the app; leave at `0` when directly accessed. |
+| `RATELIMIT_STORAGE_URI` | Flask-Limiter storage URI; defaults to in-memory storage. Use shared storage when deploying multiple workers. |
+| `SUPPORT_EMAIL` | Optional support contact value. |
+| `HOST`, `PORT` | Optional host and port for `python wsgi.py`; defaults are `127.0.0.1` and `5000`. |
+
+Do not commit `.env`, database files, or credentials. The repository's `.gitignore` excludes these local files while allowing `.env.example`.
+
+## Running the Application
+
+With the virtual environment activated and `.env` configured, start the development server from the project directory:
 
 ```bash
 python wsgi.py
 ```
 
-The application should be accessible locally at:
+By default, open <http://127.0.0.1:5000>. The development server only enables Flask debug mode when `FLASK_ENV=development`.
 
-http://127.0.0.1:5000
+To serve the application with Gunicorn in a Unix-like environment or container:
 
----
+```bash
+gunicorn --workers 2 --threads 4 --timeout 120 --bind 0.0.0.0:${PORT:-8080} wsgi:app
+```
 
-## 7. Database
+The Dockerfile uses this Gunicorn command, defaults the container port to `8080`, and runs the process as a non-root user.
 
-CourseFinder uses Supabase for persistent application data.
+## Testing
 
-The database supports the platform's core operations, including course management, user-related data, and reviews.
-
-The application is designed to retrieve publicly available courses based on their publication status, ensuring that unpublished courses are not displayed in the public discovery interface.
-
-Database configuration is managed through environment variables rather than hardcoded credentials.
-
----
-
-## 8. Testing
-
-CourseFinder includes automated tests using Pytest.
-
-To execute the test suite:
+From the project directory with dependencies installed, run the existing pytest suite:
 
 ```bash
 pytest -q
 ```
 
-The project has passed 63 automated tests in the development environment at the time of the latest verification.
+The tests use temporary SQLite databases and Flask's test client. `PROGRESS.md` records a latest reported full-suite result of 63 passing tests (dated 2026-11-10); test results may change as the repository changes.
 
-These tests cover application functionality and important backend workflows.
+## Deployment
 
----
+The repository includes a Dockerfile for production container builds. It installs `requirements.txt`, copies the Flask application and WSGI entry point, runs Gunicorn on `0.0.0.0` using the platform-provided `PORT` (default `8080`), and uses a non-root runtime account.
 
-## 9. Project Structure
+Set production environment variables through the hosting platform's secret/configuration manager. Production requires a strong `SECRET_KEY`; Supabase deployment also requires the URL, anon key, and service-role key, with the database schema installed. Configure `PUBLIC_BASE_URL`, `TRUSTED_PROXY_COUNT`, and shared `RATELIMIT_STORAGE_URI` for the actual host and proxy topology. No production hosting provider or public domain is configured in this repository, so deployment to a live service is not documented as complete.
 
-The application is organized into the following major directories:
+## Future Improvements
 
-```text
-CourseFinder/
-│
-├── app/
-│   ├── blueprints/
-│   ├── static/
-│   │   ├── css/
-│   │   ├── js/
-│   │   └── uploads/
-│   ├── store/
-│   ├── templates/
-│   ├── forms.py
-│   └── config.py
-│
-├── scripts/
-│   └── migrate_sqlite_to_supabase.py
-│
-├── tests/
-│
-├── .dockerignore
-├── .env.example
-├── .gitignore
-├── Dockerfile
-├── requirements.txt
-├── wsgi.py
-├── PROGRESS.md
-└── README.md
-```
+Potential follow-up work, separate from the features currently implemented:
 
----
+- Add richer course comparison and personalized recommendation tools.
+- Expand catalogue coverage and provide more frequent verification of provider details.
+- Improve mobile usability and accessibility through additional user testing.
+- Add administrative analytics and moderation reporting.
+- Configure and document a live hosting environment with shared rate-limit storage where needed.
 
-## 10. Future Improvements
+## Author and Credits
 
-Some areas for future development include:
+**Karthikeya Bedadha** - CourseFinder was developed as a final project for Harvard University's CS50x: Introduction to Computer Science.
 
-- Expanding the course collection.
-- Improving personalized course recommendations.
-- Introducing more advanced course comparison functionality.
-- Enhancing the review and feedback system.
-- Improving the platform's mobile experience.
-- Expanding administrative analytics.
-- Further improving search and discovery.
-
----
-
-## 11. Author
-
-**Karthikeya Bedadha**
-
-CourseFinder was developed as my final project for Harvard University's CS50x — Introduction to Computer Science.
-
-GitHub Repository: https://github.com/karthikeyabedadha-sketch/CourseFinder
-
----
-
-## 12. Acknowledgements
-
-- Harvard University — CS50x.
-- Flask documentation.
-- Supabase documentation.
-- The open-source developer community.
-
+- [GitHub repository](https://github.com/karthikeyabedadha-sketch/CourseFinder)
+- [CS50x](https://cs50.harvard.edu/x/)
+- [Flask](https://flask.palletsprojects.com/)
+- [Supabase](https://supabase.com/docs)

@@ -4,7 +4,7 @@ CourseFinder is a course discovery web application built as a CS50x final projec
 
 ## CourseFinder - Project Demonstration
 
-[![Watch the CourseFinder project demonstration](https://img.youtube.com/vi/rBjtqtashD0/hqdefault.jpg)](https://youtu.be/rBjtqtashD0)
+[![Watch the CourseFinder project demonstration](https://img.youtube.com/vi/rBjtqtashD0/maxresdefault.jpg)](https://youtu.be/rBjtqtashD0)
 
 [Watch the demonstration on YouTube](https://youtu.be/rBjtqtashD0)
 
